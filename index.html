@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mari Belajar: Kuiz Gerak Kepala</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+
+    <style>
+        /* === COLORFUL THEME FOR PRIMARY SCHOOL === */
+        :root {
+            --bg-color: #E1F5FE; /* Light Blue */
+            --primary: #FF9800; /* Orange */
+            --primary-hover: #F57C00;
+            --text-dark: #37474F;
+            --left-box: #29B6F6; /* Bright Blue */
+            --right-box: #66BB6A; /* Bright Green */
+        }
+
+        body {
+            font-family: 'Comic Sans MS', 'Chalkboard SE', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-dark);
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* Screen Management */
+        .screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            width: 100%;
+            padding: 20px;
+            box-sizing: border-box;
+            text-align: center;
+        }
+        .screen.active {
+            display: flex;
+        }
+
+        h1 { font-size: 3.5rem; color: #1565C0; text-shadow: 2px 2px white; margin-bottom: 10px; }
+        p.subtitle { font-size: 1.5rem; margin-bottom: 30px; }
+
+        /* Buttons */
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: 4px solid white;
+            padding: 15px 50px;
+            font-size: 2rem;
+            border-radius: 40px;
+            cursor: pointer;
+            box-shadow: 0 8px 15px rgba(0,0,0,0.2);
+            font-family: inherit;
+            font-weight: bold;
+            transition: transform 0.2s, background-color 0.2s;
+        }
+        button:hover { background-color: var(--primary-hover); transform: scale(1.05); }
+
+        /* Game Header */
+        #game-header {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            max-width: 900px;
+            font-size: 1.8rem;
+            font-weight: bold;
+            margin-bottom: 20px;
+            background: white;
+            padding: 15px 30px;
+            border-radius: 20px;
+            box-shadow: 0 5px 10px rgba(0,0,0,0.05);
+            box-sizing: border-box;
+        }
+
+        /* Question Box */
+        #question-box {
+            background: white;
+            width: 100%;
+            max-width: 900px;
+            padding: 40px 30px;
+            border-radius: 30px;
+            font-size: 2.2rem;
+            font-weight: bold;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+            box-sizing: border-box;
+        }
+
+        /* Answer Options */
+        #options-container {
+            display: flex;
+            width: 100%;
+            max-width: 900px;
+            gap: 20px;
+        }
+
+        .option-box {
+            flex: 1;
+            padding: 30px 20px;
+            border-radius: 30px;
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: white;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 8px 15px rgba(0,0,0,0.15);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 150px;
+        }
+        .option-box.left-opt { background-color: var(--left-box); border: 4px solid #0288D1; }
+        .option-box.right-opt { background-color: var(--right-box); border: 4px solid #388E3C; }
+
+        .instruction { font-size: 1.2rem; margin-top: 15px; background: rgba(0,0,0,0.2); padding: 5px 15px; border-radius: 15px; }
+
+        /* Dwell Time Progress Fill */
+        .fill-bar {
+            position: absolute;
+            bottom: 0; left: 0;
+            height: 100%; width: 0%;
+            background-color: rgba(255, 255, 255, 0.4);
+            z-index: 1;
+        }
+        .content { position: relative; z-index: 2; }
+
+        /* Feedback Layer (Correct/Wrong) */
+        .feedback {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 6rem;
+            z-index: 3;
+            background: rgba(255,255,255,0.95);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s;
+        }
+        .feedback.show { opacity: 1; }
+
+        /* Camera Preview Corner */
+        #camera-corner {
+            position: fixed;
+            bottom: 20px; right: 20px;
+            width: 180px; height: 135px;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+            border: 4px solid white;
+            background-color: #000;
+            z-index: 100;
+        }
+        #video-feed {
+            width: 100%; height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1); /* Mirror camera */
+        }
+
+        #loading-text { font-size: 1.5rem; color: #555; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+    <div id="screen-loading" class="screen active">
+        <h1>Sila Tunggu... ⏳</h1>
+        <p id="loading-text">Sedang membuka kamera dan sistem pengecaman muka.<br>Sila tekan "Allow" jika diminta.</p>
+    </div>
+
+    <div id="screen-start" class="screen">
+        <h1>🧠 Kuiz Gerak Kepala 🧠</h1>
+        <p class="subtitle">Pusing atau telengkan kepala anda ke KIRI atau KANAN untuk menjawab!</p>
+        <button id="btn-start">Start Game / Mula</button>
+    </div>
+
+    <div id="screen-game" class="screen">
+        <div id="game-header">
+            <div id="ui-progress">Question 1 / 20</div>
+            <div id="ui-score">Score: 0</div>
+        </div>
+
+        <div id="question-box">Soalan akan dipaparkan di sini...</div>
+
+        <div id="options-container">
+            <div class="option-box left-opt">
+                <div class="fill-bar" id="fill-left"></div>
+                <div class="content">
+                    <span id="text-left">Pilihan Kiri</span>
+                    <div class="instruction">⬅️ Teleng Kiri</div>
+                </div>
+                <div class="feedback" id="feedback-left"></div>
+            </div>
+
+            <div class="option-box right-opt">
+                <div class="fill-bar" id="fill-right"></div>
+                <div class="content">
+                    <span id="text-right">Pilihan Kanan</span>
+                    <div class="instruction">Teleng Kanan ➡️</div>
+                </div>
+                <div class="feedback" id="feedback-right"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="screen-end" class="screen">
+        <h1>Tamat! 🎉</h1>
+        <p class="subtitle">Markah Akhir Anda:</p>
+        <div id="ui-final-score" style="font-size: 6rem; font-weight: bold; color: var(--primary); margin-bottom: 30px; text-shadow: 2px 2px white;">0 / 20</div>
+        <button id="btn-restart">Main Semula (Restart)</button>
+    </div>
+
+    <div id="camera-corner">
+        <video id="video-feed" autoplay playsinline></video>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 📝 RUANGAN GURU: EDIT SOALAN DI SINI (TEACHER'S EDITABLE SECTION)
+        // =========================================================================
+        const questions = [
+            { question: "Apakah maksud beriman kepada kitab?", left: "Percaya Allah menurunkan kitab kepada rasul", right: "Percaya malaikat menurunkan hujan", correct: "left" },
+            { question: "Kitab yang diturunkan kepada Nabi Muhammad SAW ialah…", left: "Taurat", right: "Al-Quran", correct: "right" },
+            { question: "Kitab Taurat diturunkan kepada nabi…", left: "Nabi Musa", right: "Nabi Isa", correct: "left" },
+            { question: "Kitab Injil diturunkan kepada nabi…", left: "Nabi Isa", right: "Nabi Daud", correct: "left" },
+            { question: "Kitab Zabur diturunkan kepada nabi…", left: "Nabi Musa", right: "Nabi Daud", correct: "right" },
+            { question: "Beriman kepada kitab adalah rukun iman yang ke…", left: "Ketiga", right: "Keempat", correct: "right" },
+            { question: "Bahasa asal kitab Taurat ialah…", left: "Bahasa Ibrani", right: "Bahasa Arab", correct: "left" },
+            { question: "Bahasa Al-Quran ialah…", left: "Bahasa Arab", right: "Bahasa Ibrani", correct: "left" },
+            { question: "Apakah kitab yang menjadi panduan hidup umat Islam?", left: "Injil", right: "Al-Quran", correct: "right" },
+            { question: "Al-Quran diturunkan kepada Nabi Muhammad melalui malaikat…", left: "Mikail", right: "Jibril", correct: "right" },
+            { question: "Al-Quran berfungsi sebagai…", left: "Panduan hidup manusia", right: "Cerita dongeng sahaja", correct: "left" },
+            { question: "Kitab-kitab Allah diturunkan kepada…", left: "Para nabi dan rasul", right: "Para malaikat sahaja", correct: "left" },
+            { question: "Beriman kepada kitab bermaksud kita mesti…", left: "Mengamalkan ajaran yang benar", right: "Mengabaikan ajaran kitab", correct: "left" },
+            { question: "Kitab yang terakhir diturunkan oleh Allah ialah…", left: "Al-Quran", right: "Zabur", correct: "left" },
+            { question: "Al-Quran diturunkan secara…", left: "Sekaligus dalam satu hari", right: "Berperingkat-peringkat", correct: "right" },
+            { question: "Antara peranan Al-Quran ialah…", left: "Petunjuk ke jalan yang benar", right: "Mengelirukan manusia", correct: "left" },
+            { question: "Umat Islam wajib… terhadap Al-Quran", left: "Menghormati dan membacanya", right: "Meninggalkannya", correct: "left" },
+            { question: "Kitab Injil diturunkan untuk umat…", left: "Nabi Isa", right: "Nabi Musa", correct: "left" },
+            { question: "Al-Quran sesuai diamalkan oleh manusia…", left: "Pada zaman dahulu sahaja", right: "Sepanjang zaman", correct: "right" },
+            { question: "Contoh cara beriman kepada Al-Quran ialah…", left: "Membaca dan mengamalkannya", right: "Menyimpannya tanpa membaca", correct: "left" }
+        ];
+
+        // =========================================================================
+        // ⚙️ GAME LOGIC & CAMERA TRACKING
+        // =========================================================================
+        
+        // Variables
+        let currentIndex = 0;
+        let score = 0;
+        let isAnsweringAllowed = false; // Prevents selection while feedback is showing
+        
+        // Head tracking variables
+        let activeDirection = null; // 'left' or 'right'
+        let dwellStartTime = 0;
+        const DWELL_TIME_MS = 1000; // 1 second to lock answer
+
+        // UI Elements
+        const uiQuestion = document.getElementById('question-box');
+        const uiTextLeft = document.getElementById('text-left');
+        const uiTextRight = document.getElementById('text-right');
+        const fillLeft = document.getElementById('fill-left');
+        const fillRight = document.getElementById('fill-right');
+        const feedbackLeft = document.getElementById('feedback-left');
+        const feedbackRight = document.getElementById('feedback-right');
+        const uiProgress = document.getElementById('ui-progress');
+        const uiScore = document.getElementById('ui-score');
+
+        // Screen navigation
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+        }
+
+        // Initialize MediaPipe FaceMesh
+        const videoElement = document.getElementById('video-feed');
+        const faceMesh = new FaceMesh({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+        });
+
+        faceMesh.setOptions({
+            maxNumFaces: 1,
+            refineLandmarks: false,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+
+        faceMesh.onResults(handleFaceTracking);
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await faceMesh.send({ image: videoElement }); },
+            width: 320,
+            height: 240
+        });
+
+        // Start camera and load game
+        camera.start().then(() => {
+            showScreen('screen-start');
+        }).catch(err => {
+            document.getElementById('loading-text').innerText = "Ralat: Kamera tidak ditemui. Sila benarkan akses kamera.";
+            console.error(err);
+        });
+
+        // Button Events
+        document.getElementById('btn-start').addEventListener('click', startGame);
+        document.getElementById('btn-restart').addEventListener('click', startGame);
+
+        function startGame() {
+            currentIndex = 0;
+            score = 0;
+            updateHeader();
+            loadQuestion();
+            showScreen('screen-game');
+            isAnsweringAllowed = true;
+        }
+
+        function loadQuestion() {
+            const q = questions[currentIndex];
+            uiQuestion.innerText = q.question;
+            uiTextLeft.innerText = q.left;
+            uiTextRight.innerText = q.right;
+
+            // Reset UI states
+            fillLeft.style.width = '0%';
+            fillRight.style.width = '0%';
+            feedbackLeft.classList.remove('show');
+            feedbackRight.classList.remove('show');
+            activeDirection = null;
+        }
+
+        function updateHeader() {
+            uiProgress.innerText = `Question ${currentIndex + 1} / ${questions.length}`;
+            uiScore.innerText = `Score: ${score}`;
+        }
+
+        // Process head movements
+        function handleFaceTracking(results) {
+            // Only process if in the game screen and waiting for an answer
+            if (!isAnsweringAllowed || document.getElementById('screen-game').className.indexOf('active') === -1) return;
+
+            let detectedDirection = null;
+
+            if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+                const noseTipX = results.multiFaceLandmarks[0][1].x;
+                
+                // Because the video is mirrored:
+                // When child looks to physical LEFT, the nose goes to the RIGHT side of unmirrored frame (x > 0.58)
+                // When child looks to physical RIGHT, the nose goes to the LEFT side of unmirrored frame (x < 0.42)
+                if (noseTipX > 0.58) {
+                    detectedDirection = 'left';
+                } else if (noseTipX < 0.42) {
+                    detectedDirection = 'right';
+                }
+            }
+
+            // Logic for 1-second Dwell Time
+            if (detectedDirection !== null) {
+                if (detectedDirection === activeDirection) {
+                    // Continuing to look the same way
+                    const elapsed = Date.now() - dwellStartTime;
+                    const percent = Math.min((elapsed / DWELL_TIME_MS) * 100, 100);
+
+                    if (detectedDirection === 'left') {
+                        fillLeft.style.width = percent + '%';
+                        fillRight.style.width = '0%';
+                    } else {
+                        fillRight.style.width = percent + '%';
+                        fillLeft.style.width = '0%';
+                    }
+
+                    // Lock in the answer if 1 second is reached
+                    if (elapsed >= DWELL_TIME_MS) {
+                        processAnswer(detectedDirection);
+                    }
+                } else {
+                    // Changed direction
+                    activeDirection = detectedDirection;
+                    dwellStartTime = Date.now();
+                }
+            } else {
+                // Head is centered or no face
+                activeDirection = null;
+                fillLeft.style.width = '0%';
+                fillRight.style.width = '0%';
+            }
+        }
+
+        function processAnswer(selectedSide) {
+            isAnsweringAllowed = false; // Pause tracking
+            const q = questions[currentIndex];
+            const isCorrect = (selectedSide === q.correct);
+
+            if (isCorrect) score++;
+            updateHeader();
+
+            // Setup Visual Feedback
+            const targetFeedback = selectedSide === 'left' ? feedbackLeft : feedbackRight;
+            
+            if (isCorrect) {
+                targetFeedback.innerHTML = '✅<br><span style="font-size:2rem; color:#2E7D32;">Betul!</span>';
+            } else {
+                targetFeedback.innerHTML = '❌<br><span style="font-size:2rem; color:#C62828;">Salah!</span>';
+                
+                // Optionally reveal the correct answer on the other side
+                const correctFeedback = q.correct === 'left' ? feedbackLeft : feedbackRight;
+                correctFeedback.innerHTML = '✅';
+                correctFeedback.classList.add('show');
+            }
+            
+            targetFeedback.classList.add('show');
+
+            // Wait 2 seconds, then proceed
+            setTimeout(() => {
+                currentIndex++;
+                if (currentIndex < questions.length) {
+                    loadQuestion();
+                    isAnsweringAllowed = true; // Resume tracking
+                } else {
+                    endGame();
+                }
+            }, 2000);
+        }
+
+        function endGame() {
+            document.getElementById('ui-final-score').innerText = `${score} / ${questions.length}`;
+            showScreen('screen-end');
+        }
+    </script>
+</body>
+</html>
